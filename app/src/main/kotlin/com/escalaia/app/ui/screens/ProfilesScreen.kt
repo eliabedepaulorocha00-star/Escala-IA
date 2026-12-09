@@ -37,6 +37,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.escalaia.app.InstalledApp
 import com.escalaia.app.MainViewModel
 import com.escalaia.app.UiState
+import com.escalaia.app.system.ShizukuShell
 import com.escalaia.app.ui.components.ChipRow
 import com.escalaia.app.ui.components.Panel
 import com.escalaia.app.ui.components.PrecisionSlider
@@ -50,7 +51,7 @@ import com.escalaia.core.ScalingConfig
 fun ProfilesScreen(viewModel: MainViewModel, state: UiState) {
     val context = LocalContext.current
     var editing by remember { mutableStateOf<InstalledApp?>(null) }
-    LaunchedEffect(Unit) { viewModel.loadApps() }
+    LaunchedEffect(Unit) { viewModel.loadApps(); viewModel.refreshShizuku() }
 
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         uri?.let { viewModel.exportSettings(it) }
@@ -69,6 +70,21 @@ fun ProfilesScreen(viewModel: MainViewModel, state: UiState) {
                         Text("Importar")
                     }
                     TextButton(onClick = { viewModel.resetSettings() }) { Text("Resetar") }
+                }
+            }
+        }
+        item {
+            Panel("Shizuku") {
+                when (state.shizuku) {
+                    ShizukuShell.Status.READY -> Text("Conectado. O app pode aplicar o Game Mode nos jogos.")
+                    ShizukuShell.Status.NO_PERMISSION -> {
+                        Text("Shizuku ligado, falta autorizar o EscalaIA.")
+                        Button(onClick = { viewModel.requestShizuku() }) { Text("Autorizar") }
+                    }
+                    ShizukuShell.Status.NOT_RUNNING -> {
+                        Text("Shizuku desligado. Abra o app Shizuku e inicie o serviço (depuração sem fio).")
+                        OutlinedButton(onClick = { viewModel.refreshShizuku() }) { Text("Verificar de novo") }
+                    }
                 }
             }
         }
@@ -99,6 +115,9 @@ fun ProfilesScreen(viewModel: MainViewModel, state: UiState) {
         RuleDialog(
             app = app,
             current = rules[app.packageName],
+            shizukuReady = state.shizuku == ShizukuShell.Status.READY && !state.gameBusy,
+            onApplyNow = { viewModel.applyGame(it) },
+            onRestoreNow = { viewModel.restoreGame(app.packageName) },
             onSave = { viewModel.saveRule(it); editing = null },
             onDelete = { viewModel.deleteRule(app.packageName); editing = null },
             onDismiss = { editing = null },
@@ -110,6 +129,9 @@ fun ProfilesScreen(viewModel: MainViewModel, state: UiState) {
 private fun RuleDialog(
     app: InstalledApp,
     current: AppRule?,
+    shizukuReady: Boolean,
+    onApplyNow: (AppRule) -> Unit,
+    onRestoreNow: () -> Unit,
     onSave: (AppRule) -> Unit,
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
@@ -140,6 +162,14 @@ private fun RuleDialog(
                         Text("Copiar comandos")
                     }
                     TextButton(onClick = { copy(GameModeCommands.reset(app.packageName)) }) { Text("Copiar reversão") }
+                    Row(horizontalArrangement = Arrangement.spacedBy(Dimens.s)) {
+                        Button(
+                            enabled = shizukuReady,
+                            onClick = { onApplyNow(AppRule(app.packageName, preset.id, limit, downscale, fps)) },
+                        ) { Text("Aplicar agora") }
+                        OutlinedButton(enabled = shizukuReady, onClick = onRestoreNow) { Text("Restaurar") }
+                    }
+                    if (!shizukuReady) Text("Aplicar e restaurar precisam do Shizuku conectado.", style = MaterialTheme.typography.labelMedium)
                 }
                 if (current != null) TextButton(onClick = onDelete) { Text("Remover regra") }
             }

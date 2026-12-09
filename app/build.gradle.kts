@@ -42,4 +42,6 @@ dependencies {
     implementation(libs.coroutines.android)
     implementation(libs.litert)
     implementation(libs.litert.gpu)
+    implementation(libs.shizuku.api)
+    implementation(libs.shizuku.provider)
 }

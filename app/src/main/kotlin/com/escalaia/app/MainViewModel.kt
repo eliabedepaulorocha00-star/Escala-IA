@@ -16,6 +16,8 @@ import com.escalaia.app.io.ExportFormat
 import com.escalaia.app.io.ImageIo
 import com.escalaia.app.io.toBitmap
 import com.escalaia.app.system.DeviceMonitor
+import com.escalaia.app.system.GameModeController
+import com.escalaia.app.system.ShizukuShell
 import com.escalaia.app.system.Telemetry
 import com.escalaia.core.AppRule
 import com.escalaia.core.AppSettings
@@ -76,6 +78,8 @@ data class UiState(
     val benchmarking: Boolean = false,
     val exportFormat: ExportFormat = ExportFormat.PNG,
     val apps: List<InstalledApp> = emptyList(),
+    val shizuku: ShizukuShell.Status = ShizukuShell.Status.NOT_RUNNING,
+    val gameBusy: Boolean = false,
     val message: String? = null,
 )
 
@@ -86,6 +90,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val engine = Engine(application) { log.add("WARN", it) }
     private val monitor = DeviceMonitor(application)
     private val governor = ThermalGovernor()
+    private val shizuku = ShizukuShell()
+    private val games = GameModeController(application, shizuku)
+    private var stopListening: (() -> Unit)? = null
     private val frameStats = RollingStats()
 
     private val state = MutableStateFlow(UiState())
@@ -103,6 +110,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             repository.settings.collect { settings -> state.update { it.copy(settings = settings).resolved() } }
         }
         viewModelScope.launch { renderPreviews() }
+        stopListening = shizuku.listen { refreshShizuku() }
+        refreshShizuku()
+    }
+
+    fun refreshShizuku() = state.update { it.copy(shizuku = shizuku.status()) }
+
+    fun requestShizuku() = shizuku.requestPermission()
+
+    fun applyGame(rule: AppRule) {
+        saveRule(rule)
+        runGame { games.apply(rule) }
+    }
+
+    fun restoreGame(packageName: String) = runGame { games.restore(packageName) }
+
+    private fun runGame(action: suspend () -> Result<String>) = viewModelScope.launch {
+        state.update { it.copy(gameBusy = true) }
+        val result = action()
+        log.add(if (result.isSuccess) "INFO" else "ERROR", "Game Mode: ${result.exceptionOrNull()?.message ?: result.getOrNull()}")
+        state.update {
+            it.copy(gameBusy = false, message = result.getOrElse { e -> "Falhou: ${e.message}" })
+        }
     }
 
     /** Chamado pela UI apenas enquanto está visível. */
@@ -315,5 +344,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         say("$title: ${error.message ?: error.javaClass.simpleName}")
     }
 
-    override fun onCleared() = engine.close()
+    override fun onCleared() {
+        stopListening?.invoke()
+        engine.close()
+    }
 }
