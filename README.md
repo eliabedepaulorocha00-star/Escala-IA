@@ -5,7 +5,7 @@ App Android (Kotlin + Jetpack Compose) de escala de imagem e painel de controle.
 ## Estado
 - `:core` (Kotlin puro): compilado com Kotlin 2.0.21 e testado (17 testes JUnit).
 - `cas.frag`: compila em WebGL2 (GLSL ES 3.00). Ainda não está ligado ao app.
-- `:app` (Android): **ainda não foi compilado nem executado**. Espere ajustes na primeira sincronização.
+- `:app` (Android): compila no GitHub Actions e gera o APK de depuração. **Ainda não foi testado em um aparelho.**
 - **Não há modelo de IA no projeto.** Sem ele, a ampliação usa bicúbica + CAS.
 
 ## Compilar pelo GitHub
